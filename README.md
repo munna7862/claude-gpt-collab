@@ -30,7 +30,7 @@ Rows and columns are 1-based and the header is row 1. The CLI and the demo also 
 
 ## Command line
 
-Requires Node 22.
+For setup, builds, and tests, use Node.js 22.13 or later in the 22.x line, or Node.js 24.x.
 
 ```sh
 npm ci
@@ -88,8 +88,10 @@ Open the page, choose a file or paste text, and press **Check**. The page reads 
 
 ## Library
 
+DataSieve is not published to npm. After `npm run build`, run this example from an ES module in the repository root.
+
 ```ts
-import { parseCsv, writeCsv, analyze, sanitize } from 'datasieve';
+import { parseCsv, writeCsv, analyze, sanitize } from './dist/index.js';
 
 const parsed = parseCsv(text, { delimiter: ',' });
 const report = analyze(parsed);
