@@ -1,6 +1,7 @@
-import { readFile, realpath, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { open, realpath, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { InputError, decodeUtf8 } from '../input.js';
+import { InputError, MAX_INPUT_BYTES, decodeUtf8 } from '../input.js';
 
 export { InputError, MAX_INPUT_BYTES, decodeUtf8 } from '../input.js';
 
@@ -21,15 +22,39 @@ function describe(error: unknown): string {
   }
 }
 
-/** Read a file as strict UTF-8 text within the size limit. */
+/**
+ * Read a regular file as strict UTF-8 text within the size limit.
+ *
+ * Reads at most MAX_INPUT_BYTES + 1 bytes from one open handle, so a huge or
+ * growing file never loads past the limit. Pipes, devices and other non-regular
+ * files are refused (opened non-blocking, so a FIFO cannot hang the read).
+ */
 export async function readInputFile(path: string): Promise<string> {
-  let bytes: Uint8Array;
+  let handle;
   try {
-    bytes = await readFile(path);
+    handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
   } catch (error) {
     throw new InputError(`Cannot read ${path}: ${describe(error)}`);
   }
-  return decodeUtf8(bytes, path);
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile()) {
+      throw new InputError(`Cannot read ${path}: ${stat.isDirectory() ? 'is a directory' : 'not a regular file'}`);
+    }
+    const buffer = new Uint8Array(MAX_INPUT_BYTES + 1);
+    let length = 0;
+    while (length < buffer.byteLength) {
+      const { bytesRead } = await handle.read(buffer, length, buffer.byteLength - length, length);
+      if (bytesRead === 0) break;
+      length += bytesRead;
+    }
+    return decodeUtf8(buffer.subarray(0, length), path);
+  } catch (error) {
+    if (error instanceof InputError) throw error;
+    throw new InputError(`Cannot read ${path}: ${describe(error)}`);
+  } finally {
+    await handle.close();
+  }
 }
 
 async function canonical(path: string): Promise<string> {

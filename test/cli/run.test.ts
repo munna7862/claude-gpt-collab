@@ -56,8 +56,10 @@ describe('check', () => {
     const result = await cli('check', file('a;a\n1;2\n'), '--delimiter', 'semicolon', '--format', 'json');
     expect(result.code).toBe(EXIT.ISSUES);
     const body = JSON.parse(result.stdout);
-    expect(body).toMatchObject({ delimiter: 'semicolon', lineEnding: 'LF', hadBom: false, rowLines: [1, 2] });
+    expect(body).toMatchObject({ delimiter: 'semicolon', lineEnding: 'LF', hadBom: false });
+    expect(body).not.toHaveProperty('rowLines');
     expect(body.report.countsByCode).toEqual({ duplicate_header: 1 });
+    expect(body.report.issues[0]).toMatchObject({ code: 'duplicate_header', row: 1, column: 2, line: 1 });
   });
 
   it('mentions truncation when more than 1,000 issues exist', async () => {
@@ -117,12 +119,29 @@ describe('clean', () => {
     expect(result.stdout).toContain('Line endings were mixed in the input; the output uses LF.');
   });
 
+  it('writes LF and says so when the input had no line ending', async () => {
+    const output = out();
+    const result = await cli('clean', file('a,=b'), '-o', output, '--escape-formulas', '-f', 'json');
+    expect(readFileSync(output, 'utf8')).toBe("a,'=b\n");
+    expect(JSON.parse(result.stdout)).toMatchObject({ inputLineEnding: 'none', lineEnding: 'LF', lineEndingNormalized: true });
+    const text = await cli('clean', file('a,=b'), '-o', out(), '--escape-formulas');
+    expect(text.stdout).toContain('The input had no line endings; the output uses LF.');
+  });
+
+  it('maps JSON issue lines through quoted line breaks', async () => {
+    const result = await cli('clean', file('a,b\n"x\ny",=1\n'), '-o', out(), '--trim', '-f', 'json');
+    const body = JSON.parse(result.stdout);
+    expect(body.after.issues[0]).toMatchObject({ code: 'formula_risk', row: 2, line: 2 });
+    expect(body.before.issues[0]).toMatchObject({ row: 2, line: 2 });
+  });
+
   it('keeps tab delimiters and prints JSON', async () => {
     const output = out();
     const result = await cli('clean', file('a\tb\n@x\t2\n'), '-o', output, '--escape-formulas', '-d', 'tab', '-f', 'json');
     const body = JSON.parse(result.stdout);
     expect(body).toMatchObject({
       delimiter: 'tab',
+      inputLineEnding: 'LF',
       lineEnding: 'LF',
       lineEndingNormalized: false,
       bom: false,

@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, truncateSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -29,6 +30,30 @@ describe('readInputFile', () => {
     const path = join(dir, 'in.csv');
     writeFileSync(path, 'a,b\n');
     await expect(readInputFile(path)).resolves.toBe('a,b\n');
+  });
+
+  it('refuses a file over 10 MiB without reading past the limit', async () => {
+    const path = join(dir, 'big.csv');
+    writeFileSync(path, '');
+    truncateSync(path, MAX_INPUT_BYTES + 5);
+    await expect(readInputFile(path)).rejects.toThrow(`${path} is ${MAX_INPUT_BYTES + 1} bytes; the limit is`);
+  });
+
+  it('accepts a file of exactly 10 MiB', async () => {
+    const path = join(dir, 'limit.csv');
+    writeFileSync(path, '');
+    truncateSync(path, MAX_INPUT_BYTES);
+    await expect(readInputFile(path)).resolves.toHaveLength(MAX_INPUT_BYTES);
+  });
+
+  it.skipIf(process.platform === 'win32')('refuses a named pipe instead of blocking on it', async () => {
+    const fifo = join(dir, 'pipe.csv');
+    execFileSync('mkfifo', [fifo]);
+    await expect(readInputFile(fifo)).rejects.toThrow(/not a regular file/);
+  });
+
+  it('refuses a character device', async () => {
+    await expect(readInputFile('/dev/null')).rejects.toThrow(/not a regular file/);
   });
 
   it('explains a missing file and a directory', async () => {
