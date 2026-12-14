@@ -71,7 +71,7 @@ npm run build
 npx --yes serve demo   # or any static file server
 ```
 
-Open the page, choose a file or paste text, and press **Check**. The page reads the file with the browser's own file API, so it never leaves your computer. All cleaning options start unchecked.
+Open the page, choose a file or paste text, and press **Check**. The page reads the file with the browser's own file API, so it never leaves your computer. All cleaning options start unchecked. Only the newest Check or Clean shows its result: changing the file, text, delimiter or an option clears what is shown and withdraws the previous download link.
 
 ## Input rules
 

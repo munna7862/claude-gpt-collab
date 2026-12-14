@@ -7,14 +7,20 @@ import { checkText, cleanText, mount } from '../demo/app.js';
 const html = readFileSync(resolve(process.cwd(), 'demo/index.html'), 'utf8');
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 let blobs: Blob[] = [];
+let revoked: string[] = [];
 
 function load(): void {
   document.documentElement.innerHTML = html.replace(/^<!doctype html>\s*<html[^>]*>/i, '').replace(/<\/html>\s*$/i, '');
   blobs = [];
-  mount(document, (blob) => {
-    blobs.push(blob);
-    return `blob:test/${blobs.length}`;
-  });
+  revoked = [];
+  mount(
+    document,
+    (blob) => {
+      blobs.push(blob);
+      return `blob:test/${blobs.length}`;
+    },
+    (url) => revoked.push(url),
+  );
 }
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 function paste(text: string): void {
@@ -134,6 +140,132 @@ describe('demo behavior', () => {
     Object.defineProperty($('file'), 'files', { value: [big], configurable: true });
     await press('check');
     expect($('status').textContent).toBe('big.csv is 10485761 bytes; the limit is 10485760 bytes (10 MiB)');
+  });
+});
+
+/** A file whose contents arrive only when the test says so. */
+function deferredFile(name: string, text: string) {
+  let settle!: { resolve: () => void; reject: (error: Error) => void };
+  const bytes = new TextEncoder().encode(text);
+  const file = {
+    name,
+    size: bytes.length,
+    arrayBuffer: () =>
+      new Promise<ArrayBuffer>((resolve, reject) => {
+        settle = { resolve: () => resolve(bytes.buffer as ArrayBuffer), reject };
+      }),
+  };
+  return { file, resolve: () => settle.resolve(), reject: (e: Error) => settle.reject(e) };
+}
+function choose(file: unknown, notify = true): void {
+  const input = $<HTMLInputElement>('file');
+  Object.defineProperty(input, 'files', { value: file === undefined ? [] : [file], configurable: true });
+  if (notify) input.dispatchEvent(new Event('change'));
+}
+function setDelimiter(value: string, notify = true): void {
+  const select = $<HTMLSelectElement>('delimiter');
+  select.value = value;
+  if (notify) select.dispatchEvent(new Event('change'));
+}
+
+describe('demo with slow file reads', () => {
+  beforeEach(load);
+
+  it('lets only the newest action render when an older read finishes last', async () => {
+    const a = deferredFile('a.csv', 'id,cmd\n1,=calc\n');
+    choose(a.file);
+    $<HTMLInputElement>('escape-formulas').checked = true;
+    await press('clean');
+    expect($('status').textContent).toBe('Working…');
+
+    choose(new File(['x;y\n1;2\n'], 'b.csv'));
+    setDelimiter(';');
+    await press('check');
+    expect($('status').textContent).toBe('1 data row, 2 columns. No issues found.');
+
+    a.resolve();
+    await flush();
+    await flush();
+    expect($('status').textContent).toBe('1 data row, 2 columns. No issues found.');
+    expect(blobs).toHaveLength(0);
+    expect($<HTMLParagraphElement>('download-wrap').hidden).toBe(true);
+  });
+
+  it('ignores a late failure from an older read', async () => {
+    const a = deferredFile('a.csv', 'a\n');
+    choose(a.file);
+    await press('check');
+    choose(new File(['a,b\n1,2\n'], 'b.csv'));
+    await press('check');
+    expect($('status').textContent).toBe('1 data row, 2 columns. No issues found.');
+    a.reject(new Error('read failed'));
+    await flush();
+    await flush();
+    expect($('status').textContent).toBe('1 data row, 2 columns. No issues found.');
+    expect($('status').className).toBe('');
+  });
+
+  it('drops a pending result when the input or options change before it arrives', async () => {
+    const a = deferredFile('a.csv', 'a,b\n1,2\n');
+    choose(a.file);
+    await press('check');
+    setDelimiter(';');
+    a.resolve();
+    await flush();
+    await flush();
+    expect($('status').textContent).toBe('');
+    expect($<HTMLTableElement>('issues').hidden).toBe(true);
+  });
+
+  it('uses the delimiter chosen when the action started', async () => {
+    const a = deferredFile('a.csv', 'a,b\n1,2\n');
+    choose(a.file);
+    await press('check');
+    setDelimiter(';', false);
+    a.resolve();
+    await flush();
+    await flush();
+    expect($('status').textContent).toBe('1 data row, 2 columns. No issues found.');
+  });
+
+  it('revokes the previous download when the input changes or a new action starts', async () => {
+    paste('a\n=1\n');
+    $<HTMLInputElement>('escape-formulas').checked = true;
+    await press('clean');
+    expect($<HTMLAnchorElement>('download').getAttribute('href')).toBe('blob:test/1');
+
+    $<HTMLTextAreaElement>('text').dispatchEvent(new Event('input'));
+    expect(revoked).toEqual(['blob:test/1']);
+    expect($<HTMLParagraphElement>('download-wrap').hidden).toBe(true);
+    expect($<HTMLAnchorElement>('download').hasAttribute('href')).toBe(false);
+    expect($('status').textContent).toBe('');
+
+    await press('clean');
+    expect($<HTMLAnchorElement>('download').getAttribute('href')).toBe('blob:test/2');
+    $<HTMLInputElement>('trim').dispatchEvent(new Event('change'));
+    expect(revoked).toEqual(['blob:test/1', 'blob:test/2']);
+
+    await press('clean');
+    await press('check');
+    expect(revoked).toEqual(['blob:test/1', 'blob:test/2', 'blob:test/3']);
+    expect($<HTMLParagraphElement>('download-wrap').hidden).toBe(true);
+  });
+
+  it('rejects oversized pasted text before encoding it', async () => {
+    const encode = TextEncoder.prototype.encode;
+    let calls = 0;
+    TextEncoder.prototype.encode = function (input?: string) {
+      calls += 1;
+      return encode.call(this, input);
+    };
+    try {
+      paste('a'.repeat(10 * 1024 * 1024 + 1));
+      await press('check');
+    } finally {
+      TextEncoder.prototype.encode = encode;
+    }
+    expect($('status').textContent).toBe('The pasted text is over the limit of 10485760 bytes (10 MiB)');
+    expect(calls).toBe(0);
   });
 });
 

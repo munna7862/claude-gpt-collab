@@ -43,8 +43,20 @@ function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? '' : 's'}`;
 }
 
-/** Wire the demo page. All output uses textContent; nothing is sent anywhere. */
-export function mount(doc: Document, createObjectUrl: (blob: Blob) => string = (b) => URL.createObjectURL(b)): void {
+type Snapshot = { file: File | undefined; text: string; delimiter: Delimiter };
+
+/**
+ * Wire the demo page. All output uses textContent; nothing is sent anywhere.
+ *
+ * Every Check or Clean takes a snapshot of the input and options before it awaits anything, and
+ * only the newest operation may render. Editing any input or option invalidates what is shown:
+ * pending results are dropped and the previous download link is revoked.
+ */
+export function mount(
+  doc: Document,
+  createObjectUrl: (blob: Blob) => string = (b) => URL.createObjectURL(b),
+  revokeObjectUrl: (url: string) => void = (u) => URL.revokeObjectURL(u),
+): void {
   const form = el<HTMLFormElement>(doc, 'check-form');
   const fileInput = el<HTMLInputElement>(doc, 'file');
   const textArea = el<HTMLTextAreaElement>(doc, 'text');
@@ -54,23 +66,57 @@ export function mount(doc: Document, createObjectUrl: (blob: Blob) => string = (
   const caption = el<HTMLTableCaptionElement>(doc, 'issues-caption');
   const downloadWrap = el<HTMLParagraphElement>(doc, 'download-wrap');
   const download = el<HTMLAnchorElement>(doc, 'download');
+  const escapeBox = el<HTMLInputElement>(doc, 'escape-formulas');
+  const trimBox = el<HTMLInputElement>(doc, 'trim');
+  const dropBox = el<HTMLInputElement>(doc, 'drop-blank-rows');
   const tbody = table.tBodies[0] as HTMLTableSectionElement;
   let lastUrl: string | undefined;
+  let generation = 0;
 
-  const delimiter = (): Delimiter => (delimiterSelect.value === 'tab' ? '\t' : (delimiterSelect.value as Delimiter));
+  function snapshot(): Snapshot {
+    const value = delimiterSelect.value;
+    return {
+      file: fileInput.files?.[0],
+      text: textArea.value,
+      delimiter: value === 'tab' ? '\t' : (value as Delimiter),
+    };
+  }
 
-  async function readInput(): Promise<string> {
-    const file = fileInput.files?.[0];
+  function clearDownload(): void {
+    downloadWrap.hidden = true;
+    download.removeAttribute('href');
+    if (lastUrl !== undefined) {
+      revokeObjectUrl(lastUrl);
+      lastUrl = undefined;
+    }
+  }
+
+  /** Drop pending work and anything shown for an earlier input. */
+  function invalidate(): void {
+    generation += 1;
+    clearDownload();
+    table.hidden = true;
+    tbody.replaceChildren();
+    status.className = '';
+    status.textContent = '';
+  }
+
+  async function readInput(snap: Snapshot): Promise<string> {
+    const { file, text } = snap;
     if (file) {
       if (file.size > MAX_INPUT_BYTES) {
         throw new InputError(`${file.name} is ${file.size} bytes; the limit is ${MAX_INPUT_BYTES} bytes (10 MiB)`);
       }
       return decodeUtf8(new Uint8Array(await file.arrayBuffer()), file.name);
     }
-    if (textArea.value === '') {
+    if (text === '') {
       throw new InputError('Choose a file or paste some CSV text first.');
     }
-    return decodeUtf8(new TextEncoder().encode(textArea.value), 'The pasted text');
+    // UTF-8 never uses fewer bytes than UTF-16 code units, so this rejects oversized text before encoding it.
+    if (text.length > MAX_INPUT_BYTES) {
+      throw new InputError(`The pasted text is over the limit of ${MAX_INPUT_BYTES} bytes (10 MiB)`);
+    }
+    return decodeUtf8(new TextEncoder().encode(text), 'The pasted text');
   }
 
   function showIssues(result: CheckResult, label: string): void {
@@ -102,7 +148,7 @@ export function mount(doc: Document, createObjectUrl: (blob: Blob) => string = (
 
   function showError(error: unknown): void {
     table.hidden = true;
-    downloadWrap.hidden = true;
+    clearDownload();
     status.className = 'error';
     status.textContent =
       error instanceof CsvParseError || error instanceof InputError
@@ -110,10 +156,22 @@ export function mount(doc: Document, createObjectUrl: (blob: Blob) => string = (
         : `Something went wrong: ${(error as Error).message}`;
   }
 
+  /** Start a new operation: earlier ones can no longer render, and the old download goes away. */
+  function begin(): number {
+    generation += 1;
+    clearDownload();
+    status.className = '';
+    status.textContent = 'Working…';
+    return generation;
+  }
+
   async function onCheck(): Promise<void> {
-    downloadWrap.hidden = true;
+    const snap = snapshot();
+    const mine = begin();
     try {
-      const result = checkText(await readInput(), delimiter());
+      const text = await readInput(snap);
+      if (mine !== generation) return;
+      const result = checkText(text, snap.delimiter);
       const { report } = result;
       status.className = '';
       status.textContent = `${plural(report.rowCount, 'data row')}, ${plural(report.columnCount, 'column')}. ${
@@ -121,23 +179,26 @@ export function mount(doc: Document, createObjectUrl: (blob: Blob) => string = (
       }`;
       showIssues(result, 'Issues');
     } catch (error) {
-      showError(error);
+      if (mine === generation) showError(error);
     }
   }
 
   async function onClean(): Promise<void> {
+    const snap = snapshot();
     const options: SanitizeOptions = {
-      escapeFormulas: el<HTMLInputElement>(doc, 'escape-formulas').checked,
-      trimWhitespace: el<HTMLInputElement>(doc, 'trim').checked,
-      dropBlankRows: el<HTMLInputElement>(doc, 'drop-blank-rows').checked,
+      escapeFormulas: escapeBox.checked,
+      trimWhitespace: trimBox.checked,
+      dropBlankRows: dropBox.checked,
     };
+    const mine = begin();
     if (!options.escapeFormulas && !options.trimWhitespace && !options.dropBlankRows) {
       showError(new InputError('Choose at least one change for the cleaned copy.'));
       return;
     }
     try {
-      const result = cleanText(await readInput(), delimiter(), options);
-      if (lastUrl) URL.revokeObjectURL?.(lastUrl);
+      const text = await readInput(snap);
+      if (mine !== generation) return;
+      const result = cleanText(text, snap.delimiter, options);
       lastUrl = createObjectUrl(new Blob([result.text], { type: 'text/csv;charset=utf-8' }));
       download.href = lastUrl;
       downloadWrap.hidden = false;
@@ -148,10 +209,14 @@ export function mount(doc: Document, createObjectUrl: (blob: Blob) => string = (
       status.textContent = `Cleaned copy ready (${changes}). Issues before: ${result.before.issueCount}. Issues after: ${result.after.report.issueCount}. Changed cells no longer hold their original values.`;
       showIssues(result.after, 'Issues left in the cleaned copy');
     } catch (error) {
-      showError(error);
+      if (mine === generation) showError(error);
     }
   }
 
+  for (const control of [fileInput, textArea, delimiterSelect, escapeBox, trimBox, dropBox]) {
+    control.addEventListener('input', invalidate);
+    control.addEventListener('change', invalidate);
+  }
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     void onCheck();
