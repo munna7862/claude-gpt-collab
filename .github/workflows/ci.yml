@@ -25,3 +25,11 @@ jobs:
         run: npm run test:coverage
       - name: Build
         run: npm run build
+      - name: CLI smoke test
+        run: |
+          node dist/cli.js --version
+          printf 'id,cmd\n1,=calc\n' > /tmp/smoke.csv
+          set +e
+          node dist/cli.js check /tmp/smoke.csv; code=$?
+          set -e
+          test "$code" -eq 1
