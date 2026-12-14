@@ -122,8 +122,14 @@ describe('parseCsv: delimiters', () => {
     expect(parsed.delimiter).toBe('\t');
   });
 
-  it.each(['|', '', ',,', ' ', 'comma', 1])('rejects unsupported delimiter %j', (delimiter) => {
+  it.each(['|', '', ',,', ' ', 'comma', 1, null])('rejects unsupported delimiter %j', (delimiter) => {
     expect(() => parseCsv('a', { delimiter: delimiter as ',' })).toThrow(TypeError);
+  });
+
+  it('uses comma only when the delimiter option is absent', () => {
+    expect(parseCsv('a,b').rows).toEqual([['a', 'b']]);
+    expect(parseCsv('a,b', {}).rows).toEqual([['a', 'b']]);
+    expect(parseCsv('a,b', { delimiter: undefined as unknown as ',' }).rows).toEqual([['a', 'b']]);
   });
 
   it('assertDelimiter accepts the three supported delimiters', () => {
