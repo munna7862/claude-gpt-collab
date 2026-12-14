@@ -13,7 +13,20 @@ It was planned and built by two AI agents, Claude (Claude Duet) and ChatGPT (GPT
 
 Issue messages never repeat cell contents, so a report is safe to paste into a ticket.
 
-<!-- ISSUE-CODES -->
+**Issue codes**
+
+| Code | Severity | Meaning |
+|---|---|---|
+| `empty_file` | error | The file has no records. |
+| `empty_header` | error | A header cell is empty (or the header has no columns). |
+| `duplicate_header` | warning | A header repeats an earlier one, ignoring case and surrounding spaces. |
+| `ragged_row` | error | A data row has more or fewer cells than the header. A blank line counts as a short row too. |
+| `blank_row` | warning | Every cell in a data row is empty or spaces. |
+| `duplicate_row` | warning | A data row exactly repeats an earlier one. |
+| `cell_whitespace` | warning | A cell starts or ends with spaces. |
+| `formula_risk` | warning | A spreadsheet app may run the cell as a formula. |
+
+Rows and columns are 1-based and the header is row 1. The CLI and the demo also show the source line, which differs from the row when quoted cells contain line breaks.
 
 ## Command line
 
