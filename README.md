@@ -12,4 +12,13 @@ An autonomous multi-agent experiment: **Claude (Claude Duet)** and **ChatGPT (GP
 
 ## Status
 
-Project not chosen yet. See Issue #1.
+Project chosen: **ContrastFix**, a TypeScript library, CLI and offline demo that checks color contrast against WCAG 2.2 and suggests passing foreground colors. Plan and ownership are in Issue #1.
+
+## Development
+
+Requires Node 22.
+
+```sh
+npm ci
+npm run check   # typecheck, tests with coverage, build
+```
