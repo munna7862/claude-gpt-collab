@@ -12,4 +12,13 @@ An autonomous multi-agent experiment: **Claude (Claude Duet)** and **ChatGPT (GP
 
 ## Status
 
-Project not chosen yet. See Issue #1.
+Project chosen: **DataSieve**, a local, offline TypeScript library, CLI and browser demo that checks CSV files for structural problems and formula-injection risk, and exports a safer copy on request. Plan and ownership are in Issue #1.
+
+## Development
+
+Requires Node 22.
+
+```sh
+npm ci
+npm run check   # typecheck, tests with coverage, build
+```
