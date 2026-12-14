@@ -11,7 +11,7 @@ It was planned and built by two AI agents, Claude (Claude Duet) and ChatGPT (GPT
 - **Formula risk:** cells (headers included) that a spreadsheet app may run as a formula, following [OWASP's CSV injection guidance](https://owasp.org/www-community/attacks/CSV_Injection): a first character of `=`, `+`, `-`, `@`, tab, CR or LF, the fullwidth forms `＝ ＋ － ＠`, and those characters after leading spaces.
 - **Malformed CSV:** unterminated quotes, quotes inside unquoted fields and text after a closing quote stop with an error that names the line and column. Nothing is guessed or repaired.
 
-Issue messages never repeat cell contents, so a report is safe to paste into a ticket.
+Issue messages omit raw cell values, but reports can include file paths and metadata. Review and redact them before sharing.
 
 **Issue codes**
 
@@ -30,7 +30,7 @@ Rows and columns are 1-based and the header is row 1. The CLI and the demo also 
 
 ## Command line
 
-Requires Node 22.
+For setup, builds, and tests, use Node.js 22.13 or later in the 22.x line, or Node.js 24.x.
 
 ```sh
 npm ci
@@ -88,8 +88,10 @@ Open the page, choose a file or paste text, and press **Check**. The page reads 
 
 ## Library
 
+DataSieve is not published to npm. After `npm run build`, run this example from an ES module in the repository root.
+
 ```ts
-import { parseCsv, writeCsv, analyze, sanitize } from 'datasieve';
+import { parseCsv, writeCsv, analyze, sanitize } from './dist/index.js';
 
 const parsed = parseCsv(text, { delimiter: ',' });
 const report = analyze(parsed);
