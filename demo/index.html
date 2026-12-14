@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; form-action 'none'" />
+    <title>DataSieve: check a CSV file</title>
+    <style>
+      :root { color-scheme: light dark; --fg: #1b1b1b; --bg: #ffffff; --muted: #4a4a4a; --line: #8a8a8a; --accent: #0b57d0; --warn: #8a4b00; --err: #b3261e; }
+      @media (prefers-color-scheme: dark) { :root { --fg: #ececec; --bg: #161616; --muted: #c4c4c4; --line: #6b6b6b; --accent: #8ab4f8; --warn: #f0b35a; --err: #f2867e; } }
+      body { font: 16px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); max-width: 60rem; margin: 0 auto; padding: 1rem; }
+      .hint { color: var(--muted); }
+      fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 1rem 0; padding: 0.75rem 1rem; }
+      label { display: inline-block; margin: 0.25rem 0.75rem 0.25rem 0; }
+      textarea { width: 100%; min-height: 8rem; font: 14px/1.4 ui-monospace, monospace; color: inherit; background: inherit; border: 1px solid var(--line); }
+      button, select, input { font: inherit; }
+      button { padding: 0.4rem 0.9rem; margin-right: 0.5rem; }
+      :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+      table { border-collapse: collapse; width: 100%; margin-top: 0.5rem; }
+      th, td { border: 1px solid var(--line); padding: 0.3rem 0.5rem; text-align: left; vertical-align: top; }
+      .error { color: var(--err); font-weight: 600; }
+      .warning { color: var(--warn); font-weight: 600; }
+      a { color: var(--accent); }
+      .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>DataSieve</h1>
+      <p>Check a CSV file for broken rows, duplicate headers and cells that a spreadsheet might run as a formula. Everything happens in this page; your file is never uploaded.</p>
+
+      <form id="check-form" novalidate>
+        <fieldset>
+          <legend>Your CSV</legend>
+          <label for="file">Choose a CSV file (UTF-8, up to 10 MiB)</label>
+          <input id="file" name="file" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" />
+          <p class="hint" id="paste-hint">Or paste CSV text below. A chosen file is used first.</p>
+          <label for="text" class="visually-hidden">CSV text</label>
+          <textarea id="text" name="text" aria-describedby="paste-hint" spellcheck="false"></textarea>
+          <label for="delimiter">Delimiter</label>
+          <select id="delimiter" name="delimiter">
+            <option value=",">Comma (,)</option>
+            <option value=";">Semicolon (;)</option>
+            <option value="tab">Tab</option>
+          </select>
+        </fieldset>
+
+        <fieldset>
+          <legend>Cleaned copy (optional)</legend>
+          <p class="hint">These change cell values. None is chosen for you.</p>
+          <label><input id="escape-formulas" type="checkbox" /> Escape formula-risk cells with a leading apostrophe</label>
+          <label><input id="trim" type="checkbox" /> Trim spaces at the start and end of cells</label>
+          <label><input id="drop-blank-rows" type="checkbox" /> Remove blank data rows</label>
+        </fieldset>
+
+        <button id="check" type="submit">Check</button>
+        <button id="clean" type="button">Make cleaned copy</button>
+      </form>
+
+      <section aria-labelledby="results-heading">
+        <h2 id="results-heading">Results</h2>
+        <p id="status" role="status" aria-live="polite">No file checked yet.</p>
+        <p id="download-wrap" hidden><a id="download" download="cleaned.csv">Download the cleaned copy</a></p>
+        <table id="issues" hidden>
+          <caption id="issues-caption">Issues</caption>
+          <thead>
+            <tr><th scope="col">Row (line)</th><th scope="col">Column</th><th scope="col">Severity</th><th scope="col">Code</th><th scope="col">What it means</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </section>
+
+      <p class="hint">Formula-risk mitigation lowers, but does not remove, the risk in every spreadsheet app. DataSieve does not detect personal data or check compliance.</p>
+    </main>
+    <script type="module" src="./dist/app.js"></script>
+  </body>
+</html>
