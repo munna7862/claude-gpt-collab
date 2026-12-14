@@ -52,6 +52,17 @@ function summaryLine(label: string, report: Report): string {
   )}${counts ? ` (${counts})` : ''}`;
 }
 
+/** The report with each listed issue's source line added, so JSON stays bounded by the issue cap. */
+function withLines(report: Report, rowLines: readonly number[]): Report & { issues: Array<Issue & { line?: number }> } {
+  return {
+    ...report,
+    issues: report.issues.map((issue) => {
+      const line = issue.row === undefined ? undefined : rowLines[issue.row - 1];
+      return line === undefined ? issue : { ...issue, line };
+    }),
+  };
+}
+
 function json(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
@@ -71,8 +82,7 @@ async function runCheck(cmd: CheckCommand, out: Output): Promise<number> {
         delimiter: DELIMITER_NAME[cmd.delimiter],
         lineEnding: parsed.lineEnding,
         hadBom: parsed.hadBom,
-        rowLines: parsed.rowLines,
-        report,
+        report: withLines(report, parsed.rowLines),
       }),
     );
   } else {
@@ -93,7 +103,11 @@ async function runClean(cmd: CleanCommand, out: Output): Promise<number> {
   const keepEnding = parsed.lineEnding === 'LF' || parsed.lineEnding === 'CRLF';
   const lineEnding: LineEnding = keepEnding ? (parsed.lineEnding as LineEnding) : 'LF';
   const lineEndingNote =
-    parsed.lineEnding === 'mixed' ? 'Line endings were mixed in the input; the output uses LF.' : undefined;
+    parsed.lineEnding === 'mixed'
+      ? 'Line endings were mixed in the input; the output uses LF.'
+      : parsed.lineEnding === 'none'
+        ? 'The input had no line endings; the output uses LF.'
+        : undefined;
 
   const text = writeCsv(rows, { delimiter: cmd.delimiter, lineEnding, bom: parsed.hadBom });
   await writeNewFile(cmd.output, text, cmd.file);
@@ -106,13 +120,13 @@ async function runClean(cmd: CleanCommand, out: Output): Promise<number> {
         file: cmd.file,
         output: cmd.output,
         delimiter: DELIMITER_NAME[cmd.delimiter],
+        inputLineEnding: parsed.lineEnding,
         lineEnding,
-        lineEndingNormalized: parsed.lineEnding === 'mixed',
+        lineEndingNormalized: !keepEnding,
         bom: parsed.hadBom,
         counts,
-        before,
-        after,
-        rowLines: written.rowLines,
+        before: withLines(before, parsed.rowLines),
+        after: withLines(after, written.rowLines),
       }),
     );
   } else {
