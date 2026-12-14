@@ -39,7 +39,7 @@ datasieve clean <file.csv> --output <new.csv> [--escape-formulas] [--trim] [--dr
 | `--trim` | Removes spaces at the start and end of every cell, header included. |
 | `--escape-formulas` | Puts an apostrophe in front of each formula-risk cell. Runs after trimming, so trimming can't expose a formula. An already escaped cell is not escaped twice. |
 
-`clean` never reports or removes duplicate rows silently, never repairs row shape, and never overwrites a file: the output must be a new path that isn't the input. It keeps the delimiter and BOM, keeps CRLF or LF when the input uses one consistently, and writes LF (with a note) when line endings were mixed.
+`clean` never removes duplicate rows (they stay in the report), never repairs row shape, and never overwrites a file: the output must be a new path that isn't the input. It keeps the delimiter and BOM, keeps CRLF or LF when the input uses one consistently, and writes LF (with a note) when line endings were mixed.
 
 **Exit codes**
 
