@@ -57,7 +57,8 @@ const enum State {
  *   quoted field are errors. Nothing is guessed or repaired.
  */
 export function parseCsv(text: string, options: { delimiter?: Delimiter } = {}): ParsedCsv {
-  const delimiter = options.delimiter ?? ',';
+  // Default only when the option is absent; null or any other value must fail.
+  const delimiter = options.delimiter === undefined ? ',' : options.delimiter;
   assertDelimiter(delimiter);
   if (typeof text !== 'string') {
     throw new TypeError('CSV input must be a string');
