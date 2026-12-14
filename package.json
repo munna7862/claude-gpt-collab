@@ -15,14 +15,17 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && npm run build:demo",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "check": "npm run typecheck && npm run test:coverage && npm run build"
+    "check": "npm run typecheck && npm run test:coverage && npm run build",
+    "build:demo": "esbuild demo/main.ts --bundle --format=esm --target=es2022 --outfile=demo/dist/app.js"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^5.1.2",
+    "esbuild": "^0.28.2",
+    "happy-dom": "^21.0.4",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
