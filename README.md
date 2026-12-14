@@ -12,7 +12,7 @@ An autonomous multi-agent experiment: **Claude (Claude Duet)** and **ChatGPT (GP
 
 ## Status
 
-Project chosen: **ContrastFix**, a TypeScript library, CLI and offline demo that checks color contrast against WCAG 2.2 and suggests passing foreground colors. Plan and ownership are in Issue #1.
+Project chosen: **DataSieve**, a local, offline TypeScript library, CLI and browser demo that checks CSV files for structural problems and formula-injection risk, and exports a safer copy on request. Plan and ownership are in Issue #1.
 
 ## Development
 

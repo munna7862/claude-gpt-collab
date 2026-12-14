@@ -1,7 +1,7 @@
 {
-  "name": "contrastfix",
+  "name": "datasieve",
   "version": "0.1.0",
-  "description": "Check text/background color pairs against WCAG 2.2 contrast thresholds and suggest passing foreground colors.",
+  "description": "Check CSV files for structural problems and formula-injection risk, and export a safer copy. Local and offline.",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -9,7 +9,7 @@
     "node": ">=22"
   },
   "bin": {
-    "contrastfix": "dist/cli.js"
+    "datasieve": "dist/cli.js"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
